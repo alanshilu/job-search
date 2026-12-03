@@ -34,7 +34,7 @@ class Job:
 def clean_html(raw: str) -> str:
     """Convert (possibly escaped) HTML into readable plain text."""
     text = html.unescape(raw or "")
-    text = re.sub(r"(?i)<br\s*/?>|</p>|</li>|</h\d>", "\n", text)
+    text = re.sub(r"(?i)<br\s*/?>|<p\b[^>]*>|</p>|</li>|</h\d>", "\n", text)
     text = re.sub(r"<[^>]+>", " ", text)
     text = html.unescape(text)
     text = re.sub(r"[ \t]+", " ", text)
@@ -212,6 +212,155 @@ def fetch_remoteok(tag: str) -> list[Job]:
     return jobs
 
 
+# ---------- aggregators ----------
+
+def fetch_arbeitnow(mode: str) -> list[Job]:
+    """Arbeitnow (Germany/Austria/EU, English-friendly). Token: 'visa' = only visa-sponsorship jobs,
+    'all' = everything. No key needed. Reads the first 3 pages (newest first)."""
+    params = {"visa_sponsorship": "true"} if mode.strip().lower() == "visa" else {}
+    jobs = []
+    for page in range(1, 4):
+        resp = requests.get("https://www.arbeitnow.com/api/job-board-api",
+                            params=dict(params, page=page), headers=HEADERS, timeout=TIMEOUT)
+        resp.raise_for_status()
+        data = resp.json().get("data", [])
+        for item in data:
+            loc = item.get("location", "") or ""
+            if item.get("remote"):
+                loc = f"{loc} (Remote)".strip()
+            jobs.append(Job(
+                id=str(item.get("slug", item.get("url", ""))), title=item.get("title", ""),
+                company=item.get("company_name", "Unknown"), location=loc,
+                url=item.get("url", ""), description=clean_html(item.get("description", "")),
+                source="arbeitnow"))
+        if not data:
+            break
+    return jobs
+
+
+def fetch_hn_hiring(_: str = "") -> list[Job]:
+    """Hacker News monthly 'Ask HN: Who is hiring?' thread (startups worldwide). No key needed.
+    Each top-level comment is usually 'Company | Role | Location | REMOTE/VISA | ...'."""
+    search = requests.get("https://hn.algolia.com/api/v1/search_by_date",
+                          params={"tags": "story,author_whoishiring", "query": "who is hiring", "hitsPerPage": 5},
+                          headers=HEADERS, timeout=TIMEOUT)
+    search.raise_for_status()
+    hits = [h for h in search.json().get("hits", []) if "who is hiring" in (h.get("title") or "").lower()]
+    if not hits:
+        return []
+    story_id = hits[0]["objectID"]
+    thread = requests.get(f"https://hn.algolia.com/api/v1/items/{story_id}", headers=HEADERS, timeout=60)
+    thread.raise_for_status()
+    jobs = []
+    for c in thread.json().get("children", []) or []:
+        text = clean_html(c.get("text") or "")
+        if not text:
+            continue
+        first = text.split("\n", 1)[0]
+        parts = [p.strip() for p in first.split("|")]
+        company = parts[0][:80] if parts else "Unknown"
+        title = parts[1][:120] if len(parts) > 1 else first[:120]
+        location = " | ".join(parts[2:])[:200] if len(parts) > 2 else first[:200]
+        jobs.append(Job(
+            id=str(c.get("id")), title=title, company=company, location=location,
+            url=f"https://news.ycombinator.com/item?id={c.get('id')}", description=text,
+            source="hn"))
+    return jobs
+
+
+def fetch_jooble(token: str) -> list[Job]:
+    """Jooble aggregator (70+ countries incl. Hong Kong, Thailand, Norway).
+    Token = '<location>:<keywords>', e.g. 'Hong Kong:graduate software engineer'. Needs JOOBLE_API_KEY.
+    Free keys have a limited request quota, so keep this list short."""
+    import os
+    key = os.environ.get("JOOBLE_API_KEY")
+    if not key:
+        raise MissingKey("JOOBLE_API_KEY not set")
+    location, _, keywords = token.partition(":")
+    resp = requests.post(f"https://jooble.org/api/{key}",
+                         json={"keywords": keywords.strip(), "location": location.strip()},
+                         headers=HEADERS, timeout=TIMEOUT)
+    resp.raise_for_status()
+    jobs = []
+    for item in resp.json().get("jobs", []):
+        jobs.append(Job(
+            id=str(item.get("id", item.get("link", ""))), title=item.get("title", ""),
+            company=item.get("company") or "Unknown", location=item.get("location", "") or location.strip(),
+            url=item.get("link", ""), description=clean_html(item.get("snippet", "")),
+            source="jooble"))
+    return jobs
+
+
+# ---------- more company job-board systems (popular with European startups) ----------
+
+def fetch_recruitee(company: str) -> list[Job]:
+    """Recruitee boards: <company>.recruitee.com (common in the Netherlands)."""
+    resp = requests.get(f"https://{company}.recruitee.com/api/offers/", headers=HEADERS, timeout=TIMEOUT)
+    resp.raise_for_status()
+    jobs = []
+    for item in resp.json().get("offers", []):
+        loc = item.get("location") or ", ".join(x for x in [item.get("city"), item.get("country")] if x)
+        if item.get("remote"):
+            loc = f"{loc} (Remote)".strip()
+        jobs.append(Job(
+            id=str(item.get("id")), title=item.get("title", ""), company=_company_name(company),
+            location=loc or "", url=item.get("careers_url", ""),
+            description=clean_html((item.get("description") or "") + " " + (item.get("requirements") or "")),
+            source="recruitee"))
+    return jobs
+
+
+def fetch_personio(company: str) -> list[Job]:
+    """Personio boards: <company>.jobs.personio.de (common in Germany/Austria). XML feed."""
+    import xml.etree.ElementTree as ET
+    resp = requests.get(f"https://{company}.jobs.personio.de/xml", headers=HEADERS, timeout=TIMEOUT)
+    resp.raise_for_status()
+    root = ET.fromstring(resp.content)
+    jobs = []
+    for pos in root.iter("position"):
+        pid = (pos.findtext("id") or "").strip()
+        desc = " ".join(clean_html(d.findtext("value") or "") for d in pos.iter("jobDescription"))
+        jobs.append(Job(
+            id=pid, title=(pos.findtext("name") or "").strip(), company=_company_name(company),
+            location=(pos.findtext("office") or "").strip(),
+            url=f"https://{company}.jobs.personio.de/job/{pid}", description=desc, source="personio"))
+    return jobs
+
+
+def fetch_workable(account: str) -> list[Job]:
+    """Workable boards: apply.workable.com/<account>."""
+    resp = requests.get(f"https://apply.workable.com/api/v1/widget/accounts/{account}",
+                        params={"details": "true"}, headers=HEADERS, timeout=TIMEOUT)
+    resp.raise_for_status()
+    jobs = []
+    for item in resp.json().get("jobs", []):
+        loc = ", ".join(x for x in [item.get("city"), item.get("country")] if x)
+        if item.get("telecommuting"):
+            loc = f"{loc} (Remote)".strip()
+        jobs.append(Job(
+            id=str(item.get("shortcode", item.get("url", ""))), title=item.get("title", ""),
+            company=_company_name(account), location=loc, url=item.get("url", ""),
+            description=clean_html(item.get("description", "")), source="workable"))
+    return jobs
+
+
+def fetch_teamtailor(company: str) -> list[Job]:
+    """Teamtailor boards: <company>.teamtailor.com (common in the Nordics). RSS feed."""
+    import xml.etree.ElementTree as ET
+    resp = requests.get(f"https://{company}.teamtailor.com/jobs.rss", headers=HEADERS, timeout=TIMEOUT)
+    resp.raise_for_status()
+    root = ET.fromstring(resp.content)
+    jobs = []
+    for item in root.iter("item"):
+        link = (item.findtext("link") or "").strip()
+        locs = [el.text for el in item.iter() if el.tag.endswith("city") or el.tag.endswith("country")]
+        jobs.append(Job(
+            id=link or (item.findtext("guid") or ""), title=(item.findtext("title") or "").strip(),
+            company=_company_name(company), location=", ".join(x for x in locs if x),
+            url=link, description=clean_html(item.findtext("description") or ""), source="teamtailor"))
+    return jobs
+
+
 def fetch_all(boards: dict) -> tuple[list[Job], list[str]]:
     """Fetch every configured board. Returns (jobs, warnings); never raises on one bad board."""
     jobs: list[Job] = []
@@ -220,6 +369,9 @@ def fetch_all(boards: dict) -> tuple[list[Job], list[str]]:
         "greenhouse": fetch_greenhouse, "lever": fetch_lever, "ashby": fetch_ashby,
         "mycareersfuture": fetch_mycareersfuture, "adzuna": fetch_adzuna,
         "remotive": fetch_remotive, "remoteok": fetch_remoteok,
+        "arbeitnow": fetch_arbeitnow, "hn_hiring": fetch_hn_hiring, "jooble": fetch_jooble,
+        "recruitee": fetch_recruitee, "personio": fetch_personio, "workable": fetch_workable,
+        "teamtailor": fetch_teamtailor,
     }
     for source, tokens in (boards or {}).items():
         fetch = fetchers.get(source)

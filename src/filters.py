@@ -51,6 +51,7 @@ def filter_jobs(jobs: list[Job], search: dict) -> list[Job]:
     include = search.get("title_include", [])
     exclude = search.get("title_exclude", [])
     tech = search.get("title_must_have_tech_word", [])
+    desc_exclude = [x.lower() for x in search.get("description_exclude", [])]
     locations = search.get("locations", [])
     loc_exclude = search.get("location_exclude", [])
     return [
@@ -59,6 +60,7 @@ def filter_jobs(jobs: list[Job], search: dict) -> list[Job]:
         if title_ok(j.title, include, exclude)
         and location_ok(j.location, locations, loc_exclude)
         and (not tech or has_tech_word(j.title, tech))
+        and not any(x in j.description.lower() for x in desc_exclude)
     ]
 
 

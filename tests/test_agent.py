@@ -355,3 +355,80 @@ def test_missing_key_skips_whole_source_with_one_warning(monkeypatch):
     monkeypatch.setattr(sources, "fetch_adzuna", nokey)
     _, warnings = sources.fetch_all({"adzuna": ["a", "b", "c"]})
     assert warnings == ["adzuna skipped: no key"]
+
+
+def test_description_exclude_drops_no_sponsorship_and_language_requirements():
+    search = dict(SEARCH, description_exclude=["no visa sponsorship", "fluent german"])
+    jobs = [make_job("1", desc="Python role, visa support available"),
+            make_job("2", desc="We offer no visa sponsorship for this role"),
+            make_job("3", desc="Requirements: Fluent German and Python")]
+    assert [j.id for j in filters.filter_jobs(jobs, search)] == ["1"]
+
+
+def test_fetch_arbeitnow_parses_and_stops_on_empty_page(monkeypatch):
+    pages = iter([{"data": [{"slug": "s1", "title": "Junior Backend Engineer", "company_name": "Acme",
+                             "location": "Berlin", "remote": False, "url": "https://a.test/s1",
+                             "description": "<p>Python</p>"}]}, {"data": []}])
+    monkeypatch.setattr(sources.requests, "get", lambda *a, **k: SimpleNamespace(
+        raise_for_status=lambda: None, json=lambda p=next(pages): p))
+    jobs = sources.fetch_arbeitnow("visa")
+    assert len(jobs) == 1 and jobs[0].location == "Berlin" and jobs[0].source == "arbeitnow"
+
+
+def test_fetch_hn_hiring_parses_pipe_format(monkeypatch):
+    story = {"hits": [{"objectID": "100", "title": "Ask HN: Who is hiring? (December 2026)"}]}
+    thread = {"children": [{"id": 1, "text": "Acme | Backend Engineer | Amsterdam | VISA<p>We use Python"},
+                           {"id": 2, "text": None}]}
+    responses = iter([story, thread])
+    monkeypatch.setattr(sources.requests, "get", lambda *a, **k: SimpleNamespace(
+        raise_for_status=lambda: None, json=lambda r=next(responses): r))
+    jobs = sources.fetch_hn_hiring()
+    assert len(jobs) == 1
+    assert (jobs[0].company, jobs[0].title, jobs[0].location) == ("Acme", "Backend Engineer", "Amsterdam | VISA")
+
+
+def test_fetch_jooble_needs_key_and_parses(monkeypatch):
+    monkeypatch.delenv("JOOBLE_API_KEY", raising=False)
+    with pytest.raises(sources.MissingKey):
+        sources.fetch_jooble("Oslo:engineer")
+    monkeypatch.setenv("JOOBLE_API_KEY", "k")
+    payload = {"jobs": [{"id": 3, "title": "Software Engineer", "company": "Acme", "location": "Oslo",
+                         "link": "https://j.test/3", "snippet": "python"}]}
+    monkeypatch.setattr(sources.requests, "post", _fake_get(payload))
+    job = sources.fetch_jooble("Oslo:software engineer")[0]
+    assert (job.location, job.source) == ("Oslo", "jooble")
+
+
+def test_fetch_recruitee_parses(monkeypatch):
+    payload = {"offers": [{"id": 8, "title": "Graduate Developer", "city": "Amsterdam", "country": "Netherlands",
+                           "careers_url": "https://r.test/8", "description": "<p>Build</p>", "requirements": "Python"}]}
+    monkeypatch.setattr(sources.requests, "get", _fake_get(payload))
+    job = sources.fetch_recruitee("acme")[0]
+    assert job.location == "Amsterdam, Netherlands" and "Python" in job.description
+
+
+def test_fetch_personio_parses_xml(monkeypatch):
+    xml = b"""<workzag-jobs><position><id>42</id><name>Junior Engineer</name><office>Vienna</office>
+    <jobDescriptions><jobDescription><name>Tasks</name><value>&lt;p&gt;Python&lt;/p&gt;</value></jobDescription>
+    </jobDescriptions></position></workzag-jobs>"""
+    monkeypatch.setattr(sources.requests, "get", lambda *a, **k: SimpleNamespace(raise_for_status=lambda: None, content=xml))
+    job = sources.fetch_personio("acme")[0]
+    assert (job.id, job.location, job.description) == ("42", "Vienna", "Python")
+
+
+def test_fetch_workable_parses(monkeypatch):
+    payload = {"jobs": [{"shortcode": "AB1", "title": "Software Engineer", "city": "Berlin", "country": "Germany",
+                         "url": "https://w.test/AB1", "description": "x", "telecommuting": True}]}
+    monkeypatch.setattr(sources.requests, "get", _fake_get(payload))
+    job = sources.fetch_workable("acme")[0]
+    assert job.location == "Berlin, Germany (Remote)"
+
+
+def test_fetch_teamtailor_parses_rss(monkeypatch):
+    rss = b"""<rss xmlns:tt="https://teamtailor.com/locations"><channel><item><title>Developer</title>
+    <link>https://acme.teamtailor.com/jobs/1</link><description>Python</description>
+    <tt:locations><tt:location><tt:city>Oslo</tt:city><tt:country>Norway</tt:country></tt:location></tt:locations>
+    </item></channel></rss>"""
+    monkeypatch.setattr(sources.requests, "get", lambda *a, **k: SimpleNamespace(raise_for_status=lambda: None, content=rss))
+    job = sources.fetch_teamtailor("acme")[0]
+    assert job.title == "Developer" and job.location == "Oslo, Norway"

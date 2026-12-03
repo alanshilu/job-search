@@ -55,11 +55,18 @@ pytest -q
 - `min_score_to_email`, `max_jobs_to_score`: quality bar and cost cap.
 
 ## Sources
-Company boards: Greenhouse, Lever, Ashby. Keyword searches across many employers: MyCareersFuture
-(Singapore, no key) and Adzuna (free key, many countries). Remote-only boards: Remotive and RemoteOK
-(no key). Remote roles restricted to other countries are dropped via `search.location_exclude`. LinkedIn and Indeed have no public API and
-scraping them breaks their rules, so they are not included. Add a new source by writing one
-`fetch_*` function in `src/sources.py` and registering it in `fetch_all`.
+- **Company boards:** Greenhouse, Lever, Ashby, Recruitee (NL), Personio (DE/AT), Workable,
+  Teamtailor (Nordics). Add company names in `config.yaml`.
+- **Startups worldwide:** the latest Hacker News "Who is hiring?" thread (no key).
+- **Germany / Austria / EU:** Arbeitnow, optionally only visa-sponsorship jobs (no key).
+- **UK, Netherlands, Germany, Austria, Singapore:** Adzuna (free key: ADZUNA_APP_ID / ADZUNA_APP_KEY).
+- **Hong Kong, Thailand, Norway:** Jooble (free key: JOOBLE_API_KEY; limited quota).
+- **Remote:** Remotive and RemoteOK (no key).
+
+MyCareersFuture is not used: applying needs Singpass, which foreign applicants can't use.
+LinkedIn and Indeed have no public API and scraping them breaks their rules.
+Postings that say there's no sponsorship, or that need German/Dutch/Norwegian/Thai/Mandarin,
+are dropped via `search.description_exclude`.
 
 ## Limits to know about
 - Only companies that publish on Greenhouse or Lever are covered. Workday, SuccessFactors and

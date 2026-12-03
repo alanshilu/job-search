@@ -10,8 +10,10 @@ prefilter_keep_top: 40           # keyword pre-ranking keeps this many before sc
 # Context given to Claude so scores reflect your real situation. Keep it TRUE.
 candidate_context: >
   Final-year NTU Computer Science student graduating July 2027. International student
-  who needs employer work-pass sponsorship outside what a Student Pass allows, so roles
-  restricted to citizens/PR are not eligible. Seeking graduate / junior / intern roles.
+  who needs employer visa / work-pass sponsorship in every target country (Singapore, Hong Kong,
+  UK, Netherlands, Norway, Austria, Germany, Thailand), so roles restricted to citizens/PR or
+  requiring existing work rights are not eligible. Speaks English only (no German, Dutch,
+  Norwegian, Thai or Mandarin). Seeking graduate / junior / intern roles.
   Strongest areas: AI agents (LLM tool-use), Python/FastAPI/React full-stack, real-time
   data pipelines (Flink). Weak areas: Go, Kafka, 3+ years of professional experience.
 
@@ -82,6 +84,28 @@ search:
     - singapore
     - hong kong
     - london
+    - united kingdom
+    - england
+    - manchester
+    - cambridge
+    - amsterdam
+    - netherlands
+    - rotterdam
+    - utrecht
+    - oslo
+    - norway
+    - vienna
+    - wien
+    - austria
+    - berlin
+    - munich
+    - münchen
+    - hamburg
+    - frankfurt
+    - germany
+    - deutschland
+    - bangkok
+    - thailand
     - dubai
     - remote
     - worldwide
@@ -97,8 +121,33 @@ search:
     - us-based
     - canada
     - latam
-    - europe only
-    - emea only
+  # Drop jobs whose description shows you can't apply (case-insensitive phrases).
+  description_exclude:
+    - without the need for employer sponsorship
+    - without requiring sponsorship
+    - without sponsorship
+    - no visa sponsorship
+    - not able to sponsor
+    - unable to sponsor
+    - do not offer visa sponsorship
+    - cannot offer visa sponsorship
+    - citizens and permanent residents only
+    - citizens or permanent residents only
+    - singaporeans only
+    - must already have the right to work
+    - fluent german
+    - fluent in german
+    - german (c1)
+    - fließend deutsch
+    - verhandlungssicher
+    - fluent dutch
+    - fluent in dutch
+    - fluent norwegian
+    - flytende norsk
+    - fluent thai
+    - fluent in thai
+    - fluent in mandarin
+    - proficient in mandarin
 
 # Public job boards. A board that fails to load is skipped with a warning.
 # Verify a token by opening it in a browser:
@@ -113,18 +162,17 @@ boards:
     - palantir
   ashby: []                 # company names from jobs.ashbyhq.com/<name>, e.g. ramp, notion
   # Keyword searches across many employers (not tied to one company):
-  mycareersfuture:          # Singapore government job portal; no key needed
-    - software engineer intern
-    - graduate software engineer
-    - AI engineer
-    - graduate programme technology
-    - management associate technology
+  # mycareersfuture removed: applying needs Singpass, which foreigners can't use.
   adzuna:                   # needs free ADZUNA_APP_ID / ADZUNA_APP_KEY secrets; format "country:search"
     - "gb:graduate software engineer"
     - "sg:software engineer intern"
     - "gb:graduate scheme technology"
     - "sg:graduate programme"
-    - "hk:graduate programme technology"
+    - "nl:graduate software engineer"
+    - "nl:junior software engineer"
+    - "de:junior software engineer english"
+    - "de:graduate software engineer"
+    - "at:junior software engineer"
   # Remote-only job boards (no key needed). Restricted-location roles are dropped by location_exclude.
   remotive:
     - junior software engineer
@@ -133,3 +181,19 @@ boards:
   remoteok:
     - junior
     - python
+  # Startups worldwide: latest Hacker News "Who is hiring?" thread (no key). Value is ignored.
+  hn_hiring:
+    - latest
+  # Germany / Austria / EU, English-friendly; "visa" = only jobs offering visa sponsorship (no key).
+  arbeitnow:
+    - visa
+  # Hong Kong, Thailand, Norway (Adzuna doesn't cover them). Needs JOOBLE_API_KEY; quota is limited.
+  jooble:
+    - "Hong Kong:graduate software engineer"
+    - "Bangkok:software engineer"
+    - "Oslo:software engineer"
+  # Company boards on other systems popular with European startups. Add names from the URL:
+  recruitee: []      # <name>.recruitee.com      (Netherlands)
+  personio: []       # <name>.jobs.personio.de   (Germany, Austria)
+  workable: []       # apply.workable.com/<name>
+  teamtailor: []     # <name>.teamtailor.com     (Norway, Nordics)
