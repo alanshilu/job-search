@@ -60,7 +60,6 @@ pytest -q
 - **Startups worldwide:** the latest Hacker News "Who is hiring?" thread (no key).
 - **Germany / Austria / EU:** Arbeitnow, optionally only visa-sponsorship jobs (no key).
 - **UK, Netherlands, Germany, Austria, Singapore:** Adzuna (free key: ADZUNA_APP_ID / ADZUNA_APP_KEY).
-- **Hong Kong, Thailand, Norway:** Jooble (free key: JOOBLE_API_KEY; limited quota).
 - **Remote:** Remotive and RemoteOK (no key).
 
 MyCareersFuture is not used: applying needs Singpass, which foreign applicants can't use.

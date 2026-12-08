@@ -114,39 +114,6 @@ def fetch_ashby(name: str) -> list[Job]:
     return jobs
 
 
-def fetch_mycareersfuture(query: str) -> list[Job]:
-    """Singapore government job portal, keyword search. Token = the search phrase."""
-    last_exc = None
-    for _ in range(2):  # the portal is slow; retry once with a longer timeout
-        try:
-            resp = requests.get(
-                "https://api.mycareersfuture.gov.sg/v2/jobs",
-                params={"search": query, "limit": 50, "page": 0, "sortBy": "new_posting_date"},
-                headers=HEADERS, timeout=60,
-            )
-            resp.raise_for_status()
-            break
-        except requests.RequestException as exc:
-            last_exc = exc
-    else:
-        raise last_exc
-    jobs = []
-    for item in resp.json().get("results", []):
-        meta = item.get("metadata") or {}
-        jobs.append(
-            Job(
-                id=str(item.get("uuid", "")),
-                title=item.get("title", ""),
-                company=(item.get("postedCompany") or {}).get("name", "Unknown"),
-                location="Singapore",
-                url=meta.get("jobDetailsUrl", ""),
-                description=clean_html(item.get("description", "")),
-                source="mycareersfuture",
-            )
-        )
-    return jobs
-
-
 def fetch_adzuna(token: str) -> list[Job]:
     """Adzuna aggregator. Token = '<country code>:<search phrase>', e.g. 'gb:graduate software engineer'.
     Needs free ADZUNA_APP_ID and ADZUNA_APP_KEY (developer.adzuna.com)."""
@@ -268,29 +235,6 @@ def fetch_hn_hiring(_: str = "") -> list[Job]:
     return jobs
 
 
-def fetch_jooble(token: str) -> list[Job]:
-    """Jooble aggregator (70+ countries incl. Hong Kong, Thailand, Norway).
-    Token = '<location>:<keywords>', e.g. 'Hong Kong:graduate software engineer'. Needs JOOBLE_API_KEY.
-    Free keys have a limited request quota, so keep this list short."""
-    import os
-    key = os.environ.get("JOOBLE_API_KEY")
-    if not key:
-        raise MissingKey("JOOBLE_API_KEY not set")
-    location, _, keywords = token.partition(":")
-    resp = requests.post(f"https://jooble.org/api/{key}",
-                         json={"keywords": keywords.strip(), "location": location.strip()},
-                         headers=HEADERS, timeout=TIMEOUT)
-    resp.raise_for_status()
-    jobs = []
-    for item in resp.json().get("jobs", []):
-        jobs.append(Job(
-            id=str(item.get("id", item.get("link", ""))), title=item.get("title", ""),
-            company=item.get("company") or "Unknown", location=item.get("location", "") or location.strip(),
-            url=item.get("link", ""), description=clean_html(item.get("snippet", "")),
-            source="jooble"))
-    return jobs
-
-
 # ---------- more company job-board systems (popular with European startups) ----------
 
 def fetch_recruitee(company: str) -> list[Job]:
@@ -367,9 +311,9 @@ def fetch_all(boards: dict) -> tuple[list[Job], list[str]]:
     warnings: list[str] = []
     fetchers = {
         "greenhouse": fetch_greenhouse, "lever": fetch_lever, "ashby": fetch_ashby,
-        "mycareersfuture": fetch_mycareersfuture, "adzuna": fetch_adzuna,
+        "adzuna": fetch_adzuna,
         "remotive": fetch_remotive, "remoteok": fetch_remoteok,
-        "arbeitnow": fetch_arbeitnow, "hn_hiring": fetch_hn_hiring, "jooble": fetch_jooble,
+        "arbeitnow": fetch_arbeitnow, "hn_hiring": fetch_hn_hiring,
         "recruitee": fetch_recruitee, "personio": fetch_personio, "workable": fetch_workable,
         "teamtailor": fetch_teamtailor,
     }

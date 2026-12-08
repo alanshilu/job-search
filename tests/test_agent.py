@@ -286,14 +286,6 @@ def test_fetch_ashby_parses_payload(monkeypatch):
     assert (job.source, job.title, job.description) == ("ashby", "SWE Intern", "Build")
 
 
-def test_fetch_mycareersfuture_parses_payload(monkeypatch):
-    payload = {"results": [{"uuid": "u1", "title": "Software Engineer", "postedCompany": {"name": "Acme"},
-                            "metadata": {"jobDetailsUrl": "https://m.test/u1"}, "description": "&lt;p&gt;Hi&lt;/p&gt;"}]}
-    monkeypatch.setattr(sources.requests, "get", _fake_get(payload))
-    job = sources.fetch_mycareersfuture("software engineer")[0]
-    assert (job.company, job.location, job.description) == ("Acme", "Singapore", "Hi")
-
-
 def test_fetch_adzuna_needs_keys_and_parses(monkeypatch):
     monkeypatch.delenv("ADZUNA_APP_ID", raising=False)
     with pytest.raises(sources.MissingKey):
@@ -385,18 +377,6 @@ def test_fetch_hn_hiring_parses_pipe_format(monkeypatch):
     jobs = sources.fetch_hn_hiring()
     assert len(jobs) == 1
     assert (jobs[0].company, jobs[0].title, jobs[0].location) == ("Acme", "Backend Engineer", "Amsterdam | VISA")
-
-
-def test_fetch_jooble_needs_key_and_parses(monkeypatch):
-    monkeypatch.delenv("JOOBLE_API_KEY", raising=False)
-    with pytest.raises(sources.MissingKey):
-        sources.fetch_jooble("Oslo:engineer")
-    monkeypatch.setenv("JOOBLE_API_KEY", "k")
-    payload = {"jobs": [{"id": 3, "title": "Software Engineer", "company": "Acme", "location": "Oslo",
-                         "link": "https://j.test/3", "snippet": "python"}]}
-    monkeypatch.setattr(sources.requests, "post", _fake_get(payload))
-    job = sources.fetch_jooble("Oslo:software engineer")[0]
-    assert (job.location, job.source) == ("Oslo", "jooble")
 
 
 def test_fetch_recruitee_parses(monkeypatch):

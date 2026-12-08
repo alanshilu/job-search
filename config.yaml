@@ -187,11 +187,6 @@ boards:
   # Germany / Austria / EU, English-friendly; "visa" = only jobs offering visa sponsorship (no key).
   arbeitnow:
     - visa
-  # Hong Kong, Thailand, Norway (Adzuna doesn't cover them). Needs JOOBLE_API_KEY; quota is limited.
-  jooble:
-    - "Hong Kong:graduate software engineer"
-    - "Bangkok:software engineer"
-    - "Oslo:software engineer"
   # Company boards on other systems popular with European startups. Add names from the URL:
   recruitee: []      # <name>.recruitee.com      (Netherlands)
   personio: []       # <name>.jobs.personio.de   (Germany, Austria)
